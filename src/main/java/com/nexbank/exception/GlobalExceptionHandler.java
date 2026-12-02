@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    // Handle duplicate email registration
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     public ResponseEntity<ApiError> handleDuplicateEmail(
             EmailAlreadyRegisteredException ex) {
@@ -25,6 +26,7 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Handle invalid passwords
     @ExceptionHandler(InvalidPasswordException.class)
     public ResponseEntity<ApiError> handleInvalidPassword(
             InvalidPasswordException ex) {
@@ -35,6 +37,7 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Handle invalid request fields
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidationErrors(
             MethodArgumentNotValidException ex) {
@@ -42,7 +45,9 @@ public class GlobalExceptionHandler {
         String message = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .map(error -> error.getField()
+                        + ": "
+                        + error.getDefaultMessage())
                 .findFirst()
                 .orElse("Invalid request data.");
 
@@ -52,6 +57,32 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Handle missing users and accounts
+    @ExceptionHandler({
+            UserNotFoundException.class,
+            AccountNotFoundException.class
+    })
+    public ResponseEntity<ApiError> handleNotFound(
+            RuntimeException ex) {
+
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage()
+        );
+    }
+
+    // Handle account number generation failure
+    @ExceptionHandler(AccountNumberGenerationException.class)
+    public ResponseEntity<ApiError> handleAccountNumberGeneration(
+            AccountNumberGenerationException ex) {
+
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ex.getMessage()
+        );
+    }
+
+    // Handle database constraint violations
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDatabaseConflict(
             DataIntegrityViolationException ex) {
@@ -62,6 +93,7 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Common response builder
     private ResponseEntity<ApiError> buildResponse(
             HttpStatus status,
             String message) {
@@ -73,6 +105,8 @@ public class GlobalExceptionHandler {
                 message
         );
 
-        return ResponseEntity.status(status).body(error);
+        return ResponseEntity
+                .status(status)
+                .body(error);
     }
 }
