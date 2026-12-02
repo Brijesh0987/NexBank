@@ -15,29 +15,27 @@ import java.time.LocalDateTime;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // Handle duplicate email registration
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     public ResponseEntity<ApiError> handleDuplicateEmail(
             EmailAlreadyRegisteredException ex) {
 
-        return buildResponse(
-                HttpStatus.CONFLICT,
-                ex.getMessage()
-        );
+        return buildResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    // Handle invalid passwords
     @ExceptionHandler(InvalidPasswordException.class)
     public ResponseEntity<ApiError> handleInvalidPassword(
             InvalidPasswordException ex) {
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                ex.getMessage()
-        );
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    // Handle invalid request fields
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiError> handleInvalidCredentials(
+            InvalidCredentialsException ex) {
+
+        return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidationErrors(
             MethodArgumentNotValidException ex) {
@@ -51,13 +49,9 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("Invalid request data.");
 
-        return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                message
-        );
+        return buildResponse(HttpStatus.BAD_REQUEST, message);
     }
 
-    // Handle missing users and accounts
     @ExceptionHandler({
             UserNotFoundException.class,
             AccountNotFoundException.class
@@ -65,13 +59,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleNotFound(
             RuntimeException ex) {
 
-        return buildResponse(
-                HttpStatus.NOT_FOUND,
-                ex.getMessage()
-        );
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    // Handle account number generation failure
     @ExceptionHandler(AccountNumberGenerationException.class)
     public ResponseEntity<ApiError> handleAccountNumberGeneration(
             AccountNumberGenerationException ex) {
@@ -82,7 +72,6 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // Handle database constraint violations
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleDatabaseConflict(
             DataIntegrityViolationException ex) {
@@ -93,7 +82,6 @@ public class GlobalExceptionHandler {
         );
     }
 
-    // Common response builder
     private ResponseEntity<ApiError> buildResponse(
             HttpStatus status,
             String message) {
@@ -105,8 +93,6 @@ public class GlobalExceptionHandler {
                 message
         );
 
-        return ResponseEntity
-                .status(status)
-                .body(error);
+        return ResponseEntity.status(status).body(error);
     }
 }
