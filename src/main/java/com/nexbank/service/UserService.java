@@ -1,36 +1,78 @@
 
 package com.nexbank.service;
 
+import com.nexbank.dto.RegisterUserRequest;
+import com.nexbank.dto.UserResponse;
 import com.nexbank.entity.User;
+import com.nexbank.exception.EmailAlreadyRegisteredException;
+import com.nexbank.exception.InvalidPasswordException;
 import com.nexbank.repository.UserRepository;
-import org.springframework.stereotype.Service;
 
-import java.util.List;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 @Service
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
-    public User createUser(User user) {
-        return userRepository.save(user);
-    }
+    @Transactional
+    public UserResponse registerUser(RegisterUserRequest request) {
 
-    public List<User> getAllUsers() {
-        return userRepository.findAll();
-    }
+        // Normalize email to prevent case-sensitive duplicates
+        String normalizedEmail = request.email()
+                .trim()
+                .toLowerCase(Locale.ROOT);
 
-    public User getUserById(Long id) {
-        return userRepository.findById(id)
-                .orElseThrow(() ->
-                        new RuntimeException("User not found"));
-    }
+        // Check whether email is already registered
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new EmailAlreadyRegisteredException();
+        }
 
-    public void deleteUser(Long id) {
-        userRepository.deleteById(id);
+        // Validate BCrypt's 72-byte password input limit
+        String rawPassword = request.password();
+
+        int passwordBytes = rawPassword
+                .getBytes(StandardCharsets.UTF_8).length;
+
+        if (passwordBytes > 72) {
+            throw new InvalidPasswordException();
+        }
+
+        // Hash password before storing it
+        String hashedPassword = passwordEncoder.encode(rawPassword);
+
+        // Normalize customer information
+        String normalizedName = request.name().trim();
+
+        String phone = request.phone() == null
+                || request.phone().isBlank()
+                ? null
+                : request.phone().trim();
+
+        // Create and save user
+        User user = new User(
+                normalizedName,
+                normalizedEmail,
+                hashedPassword,
+                phone
+        );
+
+        User savedUser = userRepository.save(user);
+
+        // Return safe response without password information
+        return UserResponse.from(savedUser);
     }
 }
