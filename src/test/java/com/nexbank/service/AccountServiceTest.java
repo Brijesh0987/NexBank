@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import static org.mockito.Mockito.mock;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -47,7 +48,8 @@ class AccountServiceTest {
         accountService = new AccountService(
                 accountRepository,
                 userRepository,
-                accountNumberGenerator
+                accountNumberGenerator,
+                mock(LedgerAccountService.class)
         );
     }
 

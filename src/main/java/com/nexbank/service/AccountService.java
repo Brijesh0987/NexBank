@@ -21,15 +21,18 @@ public class AccountService {
     private final AccountRepository accountRepository;
     private final UserRepository userRepository;
     private final AccountNumberGenerator accountNumberGenerator;
+    private final LedgerAccountService ledgerAccountService;
 
     public AccountService(
             AccountRepository accountRepository,
             UserRepository userRepository,
-            AccountNumberGenerator accountNumberGenerator) {
+            AccountNumberGenerator accountNumberGenerator,
+            LedgerAccountService ledgerAccountService) {
 
         this.accountRepository = accountRepository;
         this.userRepository = userRepository;
         this.accountNumberGenerator = accountNumberGenerator;
+        this.ledgerAccountService = ledgerAccountService;
     }
 
     // Open a new account for an existing customer
@@ -51,6 +54,7 @@ public class AccountService {
         );
 
         Account savedAccount = accountRepository.save(account);
+        ledgerAccountService.createCustomerLedgerAccount(savedAccount);
 
         return AccountResponse.from(savedAccount);
     }

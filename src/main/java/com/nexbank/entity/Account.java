@@ -1,6 +1,6 @@
 
 package com.nexbank.entity;
-
+import com.nexbank.exception.InsufficientFundsException;
 import jakarta.persistence.*;
 
 import java.math.BigDecimal;
@@ -87,9 +87,10 @@ public class Account {
         ensureAccountIsActive();
 
         if (this.balance.compareTo(amount) < 0) {
-            throw new IllegalStateException("Insufficient account balance.");
+            throw new InsufficientFundsException(
+                    "Insufficient account balance."
+            );
         }
-
         this.balance = this.balance.subtract(amount);
     }
 
