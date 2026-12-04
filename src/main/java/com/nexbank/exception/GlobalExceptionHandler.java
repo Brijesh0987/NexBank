@@ -19,20 +19,32 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleDuplicateEmail(
             EmailAlreadyRegisteredException ex) {
 
-        return buildResponse(
-                HttpStatus.CONFLICT,
-                ex.getMessage()
-        );
+        return buildResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(InvalidPasswordException.class)
     public ResponseEntity<ApiError> handleInvalidPassword(
             InvalidPasswordException ex) {
 
+        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(InsufficientFundsException.class)
+    public ResponseEntity<ApiError> handleInsufficientFunds(
+            InsufficientFundsException ex) {
+
         return buildResponse(
-                HttpStatus.BAD_REQUEST,
+                HttpStatus.UNPROCESSABLE_ENTITY,
                 ex.getMessage()
         );
+    }
+
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiError> handleInvalidCredentials(
+            InvalidCredentialsException ex) {
+
+        return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -42,13 +54,42 @@ public class GlobalExceptionHandler {
         String message = ex.getBindingResult()
                 .getFieldErrors()
                 .stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .map(error -> error.getField()
+                        + ": "
+                        + error.getDefaultMessage())
                 .findFirst()
                 .orElse("Invalid request data.");
 
+        return buildResponse(HttpStatus.BAD_REQUEST, message);
+    }
+
+    @ExceptionHandler({
+            UserNotFoundException.class,
+            AccountNotFoundException.class
+    })
+    public ResponseEntity<ApiError> handleNotFound(
+            RuntimeException ex) {
+
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(AccountNumberGenerationException.class)
+    public ResponseEntity<ApiError> handleAccountNumberGeneration(
+            AccountNumberGenerationException ex) {
+
         return buildResponse(
-                HttpStatus.BAD_REQUEST,
-                message
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ex.getMessage()
+        );
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiError> handleIdempotencyConflict(
+            IdempotencyConflictException ex) {
+
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                ex.getMessage()
         );
     }
 
