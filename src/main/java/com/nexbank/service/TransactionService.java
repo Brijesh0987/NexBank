@@ -5,6 +5,7 @@ import com.nexbank.dto.DepositRequest;
 import com.nexbank.dto.WithdrawalRequest;
 import com.nexbank.dto.TransferRequest;
 import com.nexbank.dto.TransactionResponse;
+import com.nexbank.dto.FraudAnalysisResult;
 
 import com.nexbank.entity.Account;
 import com.nexbank.entity.BankTransaction;
@@ -12,6 +13,8 @@ import com.nexbank.entity.LedgerAccount;
 import com.nexbank.entity.LedgerEntry;
 import com.nexbank.entity.LedgerSide;
 import com.nexbank.entity.TransactionType;
+import com.nexbank.entity.TransactionStatus;
+import com.nexbank.entity.FraudDecision;
 import com.nexbank.entity.User;
 
 import com.nexbank.exception.AccountNotFoundException;
@@ -41,14 +44,19 @@ public class TransactionService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final LedgerAccountService ledgerAccountService;
     private final TransactionRequestHasher requestHasher;
+    private final FraudDetectionService fraudDetectionService;
+    private final FraudAlertService fraudAlertService;
 
+    // Constructor injection for all dependencies.
     public TransactionService(
             AccountRepository accountRepository,
             UserRepository userRepository,
             BankTransactionRepository bankTransactionRepository,
             LedgerEntryRepository ledgerEntryRepository,
             LedgerAccountService ledgerAccountService,
-            TransactionRequestHasher requestHasher
+            TransactionRequestHasher requestHasher,
+            FraudDetectionService fraudDetectionService,
+            FraudAlertService fraudAlertService
     ) {
         this.accountRepository = accountRepository;
         this.userRepository = userRepository;
@@ -56,6 +64,8 @@ public class TransactionService {
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.ledgerAccountService = ledgerAccountService;
         this.requestHasher = requestHasher;
+        this.fraudDetectionService = fraudDetectionService;
+        this.fraudAlertService = fraudAlertService;
     }
 
     // =========================================================
@@ -73,13 +83,11 @@ public class TransactionService {
 
         String normalizedKey = validateIdempotencyKey(idempotencyKey);
 
-        // Lock the initiating customer.
         User initiator = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
         String accountNumber = request.accountNumber().trim();
 
-        // Generate a stable fingerprint of the request.
         String requestHash = requestHasher.hash(
                 TransactionType.DEPOSIT,
                 null,
@@ -89,7 +97,7 @@ public class TransactionService {
                 request.description()
         );
 
-        // Check whether this customer has already submitted this request.
+        // Idempotency check.
         var existingTransaction =
                 bankTransactionRepository
                         .findByInitiatedBy_IdAndIdempotencyKey(
@@ -128,7 +136,7 @@ public class TransactionService {
             );
         }
 
-        // Create the deposit transaction.
+        // Create and save the transaction.
         BankTransaction transaction = new BankTransaction(
                 UUID.randomUUID().toString(),
                 normalizedKey,
@@ -145,10 +153,24 @@ public class TransactionService {
         BankTransaction savedTransaction =
                 bankTransactionRepository.save(transaction);
 
-        // Increase the bank account balance.
+        // FRAUD CHECK: Run before changing the balance.
+        boolean requiresIntervention = applyFraudDecision(
+                savedTransaction,
+                userId,
+                savedTransaction.getAmount(),
+                TransactionType.DEPOSIT,
+                null
+        );
+
+        // REVIEW or BLOCK: save the outcome without moving money.
+        if (requiresIntervention) {
+            return TransactionResponse.from(savedTransaction);
+        }
+
+        // Only approved deposits reach this point.
         account.credit(savedTransaction.getAmount());
 
-        // Retrieve the two ledger accounts.
+        // Retrieve ledger accounts.
         LedgerAccount cashClearing =
                 ledgerAccountService.getCashClearingAccount(currency);
 
@@ -156,7 +178,8 @@ public class TransactionService {
                 ledgerAccountService.getCustomerLedgerAccount(account.getId());
 
         // Double-entry accounting:
-        // Debit cash clearing, credit customer deposit liability.
+        // Debit cash clearing.
+        // Credit customer deposit liability.
         LedgerEntry debitEntry = new LedgerEntry(
                 savedTransaction,
                 cashClearing,
@@ -177,7 +200,6 @@ public class TransactionService {
                 List.of(debitEntry, creditEntry)
         );
 
-        // Complete after both ledger entries are created.
         savedTransaction.markCompleted();
 
         return TransactionResponse.from(savedTransaction);
@@ -198,13 +220,11 @@ public class TransactionService {
 
         String normalizedKey = validateIdempotencyKey(idempotencyKey);
 
-        // Lock the initiating customer.
         User initiator = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
         String accountNumber = request.accountNumber().trim();
 
-        // Generate the request fingerprint.
         String requestHash = requestHasher.hash(
                 TransactionType.WITHDRAWAL,
                 accountNumber,
@@ -214,7 +234,7 @@ public class TransactionService {
                 request.description()
         );
 
-        // Check for an existing request.
+        // Idempotency check.
         var existingTransaction =
                 bankTransactionRepository
                         .findByInitiatedBy_IdAndIdempotencyKey(
@@ -235,12 +255,12 @@ public class TransactionService {
             return TransactionResponse.from(existing);
         }
 
-        // Lock the bank account before changing its balance.
+        // Lock the bank account.
         Account account = accountRepository
                 .findByAccountNumberForUpdate(accountNumber)
                 .orElseThrow(AccountNotFoundException::new);
 
-        // Only the account owner can withdraw.
+        // Only the owner can withdraw.
         if (!account.getUser().getId().equals(initiator.getId())) {
             throw new AccountNotFoundException();
         }
@@ -253,7 +273,7 @@ public class TransactionService {
             );
         }
 
-        // Create the withdrawal transaction.
+        // Create and save the transaction.
         BankTransaction transaction = new BankTransaction(
                 UUID.randomUUID().toString(),
                 normalizedKey,
@@ -270,11 +290,23 @@ public class TransactionService {
         BankTransaction savedTransaction =
                 bankTransactionRepository.save(transaction);
 
-        // Deduct the amount.
-        // Rejects inactive accounts and insufficient balances.
+        // FRAUD CHECK: Run before deducting money.
+        boolean requiresIntervention = applyFraudDecision(
+                savedTransaction,
+                userId,
+                savedTransaction.getAmount(),
+                TransactionType.WITHDRAWAL,
+                null
+        );
+
+        if (requiresIntervention) {
+            return TransactionResponse.from(savedTransaction);
+        }
+
+        // Only approved withdrawals reach this point.
         account.debit(savedTransaction.getAmount());
 
-        // Retrieve the corresponding ledger accounts.
+        // Retrieve ledger accounts.
         LedgerAccount customerLedger =
                 ledgerAccountService.getCustomerLedgerAccount(account.getId());
 
@@ -304,7 +336,6 @@ public class TransactionService {
                 List.of(debitEntry, creditEntry)
         );
 
-        // Complete after both ledger entries are created.
         savedTransaction.markCompleted();
 
         return TransactionResponse.from(savedTransaction);
@@ -325,7 +356,6 @@ public class TransactionService {
 
         String normalizedKey = validateIdempotencyKey(idempotencyKey);
 
-        // Lock the initiating customer.
         User initiator = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
@@ -334,7 +364,6 @@ public class TransactionService {
         String destinationNumber =
                 request.destinationAccountNumber().trim();
 
-        // Generate a stable fingerprint for this transfer.
         String requestHash = requestHasher.hash(
                 TransactionType.TRANSFER,
                 sourceNumber,
@@ -344,7 +373,7 @@ public class TransactionService {
                 request.description()
         );
 
-        // Check whether this idempotency key was already used.
+        // Idempotency check.
         var existingTransaction =
                 bankTransactionRepository
                         .findByInitiatedBy_IdAndIdempotencyKey(
@@ -387,8 +416,7 @@ public class TransactionService {
                 .findFirst()
                 .orElseThrow(AccountNotFoundException::new);
 
-        // Only the sender must own the source account.
-        // The recipient can be another NexBank customer.
+        // Verify source account ownership.
         if (!sourceAccount.getUser().getId().equals(initiator.getId())) {
             throw new AccountNotFoundException();
         }
@@ -403,7 +431,7 @@ public class TransactionService {
             );
         }
 
-        // Create the transfer transaction.
+        // Create and save the transaction.
         BankTransaction transaction = new BankTransaction(
                 UUID.randomUUID().toString(),
                 normalizedKey,
@@ -420,8 +448,20 @@ public class TransactionService {
         BankTransaction savedTransaction =
                 bankTransactionRepository.save(transaction);
 
-        // Update both bank balances.
-        // If either operation fails, the database transaction rolls back.
+        // FRAUD CHECK: Run before changing either balance.
+        boolean requiresIntervention = applyFraudDecision(
+                savedTransaction,
+                userId,
+                savedTransaction.getAmount(),
+                TransactionType.TRANSFER,
+                destinationNumber
+        );
+
+        if (requiresIntervention) {
+            return TransactionResponse.from(savedTransaction);
+        }
+
+        // Only approved transfers reach this point.
         sourceAccount.debit(savedTransaction.getAmount());
 
         destinationAccount.credit(savedTransaction.getAmount());
@@ -460,10 +500,62 @@ public class TransactionService {
                 List.of(debitEntry, creditEntry)
         );
 
-        // Complete after both ledger entries are created.
         savedTransaction.markCompleted();
 
         return TransactionResponse.from(savedTransaction);
+    }
+
+    // =========================================================
+    // FRAUD ANALYSIS AND TRANSACTION DECISION
+    // =========================================================
+
+    private boolean applyFraudDecision(
+            BankTransaction transaction,
+            Long userId,
+            BigDecimal amount,
+            TransactionType transactionType,
+            String destinationAccountNumber
+    ) {
+
+        // Analyse the transaction.
+        FraudAnalysisResult analysis =
+                fraudDetectionService.analyzeTransaction(
+                        userId,
+                        amount,
+                        transactionType,
+                        destinationAccountNumber
+                );
+
+        // Save an alert when the decision requires intervention.
+        fraudAlertService.recordIfRequired(
+                transaction,
+                analysis
+        );
+
+        // ALLOW: Continue money movement.
+        if (analysis.decision() == FraudDecision.ALLOW) {
+            return false;
+        }
+
+        // REVIEW: Hold transaction pending investigation.
+        if (analysis.decision() == FraudDecision.REVIEW) {
+
+            transaction.markReviewRequired();
+
+            return true;
+        }
+
+        // BLOCK: Record blocked transaction without moving money.
+        if (analysis.decision() == FraudDecision.BLOCK) {
+
+            transaction.markBlocked();
+
+            return true;
+        }
+
+        throw new IllegalStateException(
+                "Unsupported fraud decision."
+        );
     }
 
     // =========================================================
