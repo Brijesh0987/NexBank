@@ -1,6 +1,7 @@
 
 package com.nexbank.service;
 
+import com.nexbank.dto.FraudAnalysisResult;
 import com.nexbank.dto.TransactionResponse;
 import com.nexbank.dto.WithdrawalRequest;
 import com.nexbank.entity.*;
@@ -44,6 +45,11 @@ class TransactionServiceWithdrawalTest {
 
     @Mock
     private TransactionRequestHasher requestHasher;
+    @Mock
+    private FraudDetectionService fraudDetectionService;
+
+    @Mock
+    private FraudAlertService fraudAlertService;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -139,6 +145,20 @@ class TransactionServiceWithdrawalTest {
 
         when(ledgerAccountService.getCashClearingAccount("INR"))
                 .thenReturn(cashClearing);
+
+        when(fraudDetectionService.analyzeTransaction(
+                anyLong(),
+                any(BigDecimal.class),
+                any(TransactionType.class),
+                nullable(String.class)
+        )).thenReturn(
+                new FraudAnalysisResult(
+                        0,
+                        FraudRiskLevel.LOW,
+                        FraudDecision.ALLOW,
+                        List.of("No suspicious activity was detected.")
+                )
+        );
 
         TransactionResponse response = transactionService.withdraw(
                 USER_ID,
@@ -280,7 +300,19 @@ class TransactionServiceWithdrawalTest {
         doThrow(new InsufficientFundsException(
                 "Insufficient account balance."
         )).when(account).debit(AMOUNT);
-
+        when(fraudDetectionService.analyzeTransaction(
+                anyLong(),
+                any(BigDecimal.class),
+                any(TransactionType.class),
+                nullable(String.class)
+        )).thenReturn(
+                new FraudAnalysisResult(
+                        0,
+                        FraudRiskLevel.LOW,
+                        FraudDecision.ALLOW,
+                        List.of("No suspicious activity was detected.")
+                )
+        );
         assertThrows(
                 InsufficientFundsException.class,
                 () -> transactionService.withdraw(

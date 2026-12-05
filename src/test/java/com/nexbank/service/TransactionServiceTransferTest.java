@@ -1,6 +1,7 @@
 
 package com.nexbank.service;
 
+import com.nexbank.dto.FraudAnalysisResult;
 import com.nexbank.dto.TransactionResponse;
 import com.nexbank.dto.TransferRequest;
 import com.nexbank.entity.*;
@@ -45,6 +46,11 @@ class TransactionServiceTransferTest {
 
     @Mock
     private TransactionRequestHasher requestHasher;
+    @Mock
+    private FraudDetectionService fraudDetectionService;
+
+    @Mock
+    private FraudAlertService fraudAlertService;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -156,6 +162,20 @@ class TransactionServiceTransferTest {
 
         when(ledgerAccountService.getCustomerLedgerAccount(20L))
                 .thenReturn(destinationLedger);
+
+        when(fraudDetectionService.analyzeTransaction(
+                anyLong(),
+                any(BigDecimal.class),
+                any(TransactionType.class),
+                nullable(String.class)
+        )).thenReturn(
+                new FraudAnalysisResult(
+                        0,
+                        FraudRiskLevel.LOW,
+                        FraudDecision.ALLOW,
+                        List.of("No suspicious activity was detected.")
+                )
+        );
 
         TransactionResponse response = transactionService.transfer(
                 USER_ID,
@@ -360,6 +380,20 @@ class TransactionServiceTransferTest {
         doThrow(new InsufficientFundsException(
                 "Insufficient account balance."
         )).when(source).debit(AMOUNT);
+
+        when(fraudDetectionService.analyzeTransaction(
+                anyLong(),
+                any(BigDecimal.class),
+                any(TransactionType.class),
+                nullable(String.class)
+        )).thenReturn(
+                new FraudAnalysisResult(
+                        0,
+                        FraudRiskLevel.LOW,
+                        FraudDecision.ALLOW,
+                        List.of("No suspicious activity was detected.")
+                )
+        );
 
         assertThrows(
                 InsufficientFundsException.class,

@@ -34,11 +34,15 @@ public class SecurityConfig {
 
     public SecurityConfig(
             UserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder) {
-
+            PasswordEncoder passwordEncoder
+    ) {
         this.userDetailsService = userDetailsService;
         this.passwordEncoder = passwordEncoder;
     }
+
+    // =========================================================
+    // JWT ROLE CONVERSION
+    // =========================================================
 
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -48,7 +52,7 @@ public class SecurityConfig {
 
         authoritiesConverter.setAuthoritiesClaimName("roles");
 
-        // JWT already contains ROLE_CUSTOMER.
+        // JWT already contains ROLE_CUSTOMER or ROLE_ADMIN.
         // Do not add another ROLE_ prefix.
         authoritiesConverter.setAuthorityPrefix("");
 
@@ -62,33 +66,47 @@ public class SecurityConfig {
         return converter;
     }
 
+    // =========================================================
+    // SECURITY FILTER CHAIN
+    // =========================================================
+
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+            HttpSecurity http
+    ) throws Exception {
 
         http
+
+                // CSRF is disabled for this stateless JWT API.
                 .csrf(csrf -> csrf.disable())
 
+                // Required for local H2 console frames.
                 .headers(headers ->
                         headers.frameOptions(frame ->
                                 frame.sameOrigin()
                         )
                 )
 
+                // No server-side HTTP sessions.
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
+                // Authorization rules.
                 .authorizeHttpRequests(authorize ->
                         authorize
+
+                                // Allow Spring error dispatches.
                                 .dispatcherTypeMatchers(DispatcherType.ERROR)
                                 .permitAll()
 
+                                // Local development H2 console.
                                 .requestMatchers("/h2-console/**")
                                 .permitAll()
 
+                                // Public registration and login.
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/users/register",
@@ -96,10 +114,20 @@ public class SecurityConfig {
                                 )
                                 .permitAll()
 
+                                // Administrator-only endpoints.
+                                .requestMatchers(
+                                        "/api/admin/**",
+                                        "/api/fraud/**",
+                                        "/api/fraud-alerts/**"
+                                )
+                                .hasRole("ADMIN")
+
+                                // All remaining API endpoints require authentication.
                                 .anyRequest()
                                 .authenticated()
                 )
 
+                // JWT authentication.
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->
                                 jwt.jwtAuthenticationConverter(
@@ -111,6 +139,10 @@ public class SecurityConfig {
         return http.build();
     }
 
+    // =========================================================
+    // AUTHENTICATION MANAGER
+    // =========================================================
+
     @Bean
     public AuthenticationManager authenticationManager() {
 
@@ -119,6 +151,8 @@ public class SecurityConfig {
 
         authenticationProvider.setPasswordEncoder(passwordEncoder);
 
-        return new ProviderManager(List.of(authenticationProvider));
+        return new ProviderManager(
+                List.of(authenticationProvider)
+        );
     }
 }

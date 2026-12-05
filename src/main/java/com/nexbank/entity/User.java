@@ -2,7 +2,9 @@
 package com.nexbank.entity;
 
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Entity
 @Table(name = "users")
@@ -24,6 +26,10 @@ public class User {
     @Column(length = 20)
     private String phone;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role = UserRole.CUSTOMER;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -31,21 +37,47 @@ public class User {
     protected User() {
     }
 
-    // Constructor for creating a new user
-    public User(String name, String email, String passwordHash, String phone) {
+    // Existing constructor: new users are customers by default.
+    public User(
+            String name,
+            String email,
+            String passwordHash,
+            String phone
+    ) {
+        this(
+                name,
+                email,
+                passwordHash,
+                phone,
+                UserRole.CUSTOMER
+        );
+    }
+
+    // Constructor for controlled user provisioning.
+    public User(
+            String name,
+            String email,
+            String passwordHash,
+            String phone,
+            UserRole role
+    ) {
         this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
         this.phone = phone;
+        this.role = Objects.requireNonNull(
+                role,
+                "User role cannot be null."
+        );
     }
 
-    // Automatically set registration timestamp
+    // Automatically set registration timestamp.
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
     }
 
-    // Getters and Setters
+    // Getters and setters
 
     public Long getId() {
         return id;
@@ -81,6 +113,10 @@ public class User {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public UserRole getRole() {
+        return role;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -22,6 +22,7 @@ import java.util.stream.StreamSupport;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.nexbank.dto.FraudAnalysisResult;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionServiceTest {
@@ -43,6 +44,11 @@ class TransactionServiceTest {
 
     @Mock
     private TransactionRequestHasher requestHasher;
+    @Mock
+    private FraudDetectionService fraudDetectionService;
+
+    @Mock
+    private FraudAlertService fraudAlertService;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -133,6 +139,20 @@ class TransactionServiceTest {
 
         when(ledgerAccountService.getCustomerLedgerAccount(10L))
                 .thenReturn(customerLedger);
+        when(fraudDetectionService.analyzeTransaction(
+                anyLong(),
+                any(BigDecimal.class),
+                any(TransactionType.class),
+                nullable(String.class)
+        )).thenReturn(
+                new FraudAnalysisResult(
+                        0,
+                        FraudRiskLevel.LOW,
+                        FraudDecision.ALLOW,
+                        List.of("No suspicious activity was detected.")
+                )
+        );
+
 
         TransactionResponse response = transactionService.deposit(
                 USER_ID,

@@ -35,10 +35,12 @@ public class CustomUserDetailsService implements UserDetailsService {
                         )
                 );
 
+        // Pass the user's actual database role to the security principal.
         return new NexBankUserPrincipal(
                 user.getId(),
                 user.getEmail(),
-                user.getPasswordHash()
+                user.getPasswordHash(),
+                user.getRole()
         );
     }
 }

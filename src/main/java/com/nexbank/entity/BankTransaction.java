@@ -325,6 +325,41 @@ public class BankTransaction {
         this.status = TransactionStatus.COMPLETED;
         this.completedAt = LocalDateTime.now();
     }
+    // Complete a transaction after an administrator approves its review.
+    public void markCompletedAfterReview() {
+
+        if (this.status != TransactionStatus.REVIEW_REQUIRED) {
+            throw new IllegalStateException(
+                    "Only review-required transactions can be completed after investigation."
+            );
+        }
+
+        this.status = TransactionStatus.COMPLETED;
+        this.completedAt = LocalDateTime.now();
+    }
+
+    public void markReviewRequired() {
+
+        if (this.status != TransactionStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending transactions can require review."
+            );
+        }
+
+        this.status = TransactionStatus.REVIEW_REQUIRED;
+    }
+
+    public void markBlocked() {
+
+        if (this.status != TransactionStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending transactions can be blocked."
+            );
+        }
+
+        this.status = TransactionStatus.BLOCKED;
+    }
+
 
     // Mark original transaction reversed after compensating entries are posted
     public void markReversed() {
