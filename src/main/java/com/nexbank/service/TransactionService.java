@@ -67,7 +67,28 @@ public class TransactionService {
         this.fraudDetectionService = fraudDetectionService;
         this.fraudAlertService = fraudAlertService;
     }
+// =========================================================
+// TRANSACTION HISTORY
+// =========================================================
 
+    @Transactional(readOnly = true)
+    public List<TransactionResponse> getTransactionHistory(Long userId) {
+
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException(
+                    "A valid customer ID is required."
+            );
+        }
+
+        userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+
+        return bankTransactionRepository
+                .findAllByInitiatedBy_IdOrderByCreatedAtDesc(userId)
+                .stream()
+                .map(TransactionResponse::from)
+                .toList();
+    }
     // =========================================================
     // DEPOSIT
     // =========================================================

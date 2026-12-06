@@ -53,7 +53,6 @@ public class SecurityConfig {
         authoritiesConverter.setAuthoritiesClaimName("roles");
 
         // JWT already contains ROLE_CUSTOMER or ROLE_ADMIN.
-        // Do not add another ROLE_ prefix.
         authoritiesConverter.setAuthorityPrefix("");
 
         JwtAuthenticationConverter converter =
@@ -76,25 +75,20 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
-
-                // CSRF is disabled for this stateless JWT API.
                 .csrf(csrf -> csrf.disable())
 
-                // Required for local H2 console frames.
                 .headers(headers ->
                         headers.frameOptions(frame ->
                                 frame.sameOrigin()
                         )
                 )
 
-                // No server-side HTTP sessions.
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
-                // Authorization rules.
                 .authorizeHttpRequests(authorize ->
                         authorize
 
@@ -106,7 +100,21 @@ public class SecurityConfig {
                                 .requestMatchers("/h2-console/**")
                                 .permitAll()
 
-                                // Public registration and login.
+                                // Public frontend pages and static resources.
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/",
+                                        "/index.html",
+                                        "/customer.html",
+                                        "/admin.html",
+                                        "/css/**",
+                                        "/js/**",
+                                        "/images/**",
+                                        "/favicon.ico"
+                                )
+                                .permitAll()
+
+                                // Public customer registration and login.
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/api/users/register",
@@ -122,7 +130,7 @@ public class SecurityConfig {
                                 )
                                 .hasRole("ADMIN")
 
-                                // All remaining API endpoints require authentication.
+                                // All remaining endpoints require authentication.
                                 .anyRequest()
                                 .authenticated()
                 )

@@ -1,4 +1,3 @@
-
 package com.nexbank.controller;
 
 import com.nexbank.dto.DepositRequest;
@@ -15,6 +14,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/transactions")
 public class TransactionController {
@@ -25,6 +26,25 @@ public class TransactionController {
             TransactionService transactionService
     ) {
         this.transactionService = transactionService;
+    }
+
+    // =========================================================
+    // TRANSACTION HISTORY API
+    // =========================================================
+
+    @GetMapping
+    public ResponseEntity<List<TransactionResponse>> getTransactionHistory(
+
+            @AuthenticationPrincipal Jwt jwt
+
+    ) {
+
+        Long userId = getAuthenticatedUserId(jwt);
+
+        List<TransactionResponse> transactions =
+                transactionService.getTransactionHistory(userId);
+
+        return ResponseEntity.ok(transactions);
     }
 
     // =========================================================
